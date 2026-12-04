@@ -151,49 +151,18 @@ var list_wears_default = defineTool3({
   }
 });
 
-// src/lib/mcp/tools/log-wear.ts
-import { defineTool as defineTool4, ToolError as ToolError4 } from "npm:@lovable.dev/mcp-js@3.0.4";
-import { z as z3 } from "npm:zod@^3.25.76";
-var log_wear_default = defineTool4({
-  name: "log_wear",
-  title: "Log a wear",
-  description: "Record that the signed-in user wore/carried one of their items on a date.",
-  inputSchema: {
-    item_id: z3.string().uuid().describe("ID of the item (from list_items)."),
-    date: z3.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("Date in YYYY-MM-DD."),
-    days: z3.union([z3.literal(0.25), z3.literal(0.5), z3.literal(1)]).default(1).describe("Portion of the day: 0.25, 0.5 or 1."),
-    notes: z3.string().max(500).optional()
-  },
-  annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-  handler: async ({ item_id, date, days, notes }, ctx) => {
-    if (!ctx.isAuthenticated()) throw new ToolError4("Not authenticated");
-    const sb = supabaseForUser(ctx);
-    const userId = ctx.getUserId();
-    const { data: existing, error: exErr } = await sb.from("wear_entries").select("days").eq("user_id", userId).eq("wear_date", date);
-    if (exErr) throw new ToolError4(exErr.message);
-    const used = (existing ?? []).reduce((s, r) => s + Number(r.days), 0);
-    if (used + days > 1) throw new ToolError4(`Only ${Math.max(0, 1 - used)} day remaining on ${date}.`);
-    const { data, error } = await sb.from("wear_entries").insert({ user_id: userId, watch_id: item_id, wear_date: date, days, notes: notes ?? null }).select("id").single();
-    if (error) throw new ToolError4(error.message);
-    return {
-      content: [{ type: "text", text: `Logged wear ${data.id} on ${date}.` }],
-      structuredContent: { id: data.id }
-    };
-  }
-});
-
 // src/lib/mcp/index.ts
 var projectRef = "thrwpxiahqgubjkjnkgt";
 var mcp_default = defineMcp({
   name: "sora-vault",
   title: "Sora Vault",
   version: "0.1.0",
-  instructions: "Tools for Sora Vault, a collection tracker for watches, sneakers and purses. Use list_collections and list_items to see what the user owns, list_wears for recent wear history, and log_wear to record a wear.",
+  instructions: "Read-only tools for Sora Vault, a collection tracker for watches, sneakers and purses. Use list_collections and list_items to see what the user owns, and list_wears for recent wear history.",
   auth: auth.oauth.issuer({
     issuer: `https://${projectRef}.supabase.co/auth/v1`,
     acceptedAudiences: "authenticated"
   }),
-  tools: [list_collections_default, list_items_default, list_wears_default, log_wear_default]
+  tools: [list_collections_default, list_items_default, list_wears_default]
 });
 
 // lovable-mcp-supabase-entry.ts

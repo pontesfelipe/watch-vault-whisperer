@@ -60,7 +60,7 @@ export default function OAuthConsent() {
             {error
               ? error
               : details
-                ? `${clientName} wants to access your Sora Vault collections and log wears on your behalf.`
+                ? `${clientName} wants read-only access to your Sora Vault collections, items, and wear history.`
                 : "Checking the authorization request."}
           </CardDescription>
         </CardHeader>
