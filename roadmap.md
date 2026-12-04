@@ -5,3 +5,6 @@
 - [x] Resolve the claimed monitoring finding after verification.
 - [x] Copy trip location and notes to event fields when adding a wrist check.
 - [x] Verify trip-to-event prefill tests and desktop/mobile logging forms.
+- [x] Warn about same-day wrist checks and offer half/quarter-day durations.
+- [x] Automatically rebalance existing entries and keep each date at one day maximum.
+- [x] Test the duration calculations and verify the logging flow on desktop and mobile.

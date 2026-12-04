@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { Button } from "@/components/ui/button";
 import { Check, Loader2, Watch } from "lucide-react";
@@ -8,6 +8,10 @@ import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { WearTagSelector } from "@/components/WearTagSelector";
 import { syncWearEntryTags } from "@/utils/wearEntryTags";
+import { formatWearDuration, NEW_WEAR_DURATIONS, planWearDay, type NewWearDuration } from "@/lib/wearDayPlanner";
+import { applyWearDayAdjustments, fetchSameDayWearEntries, rollbackWearDayAdjustments } from "@/lib/wearDayEntries";
+import { useSameDayWearEntries } from "@/hooks/useSameDayWearEntries";
+import { SameDayWearWarning } from "@/components/SameDayWearWarning";
 
 interface QuickLogSheetProps {
   open: boolean;
@@ -19,23 +23,27 @@ interface QuickLogSheetProps {
 export function QuickLogSheet({ open, onOpenChange, watch, onSuccess }: QuickLogSheetProps) {
   const [loading, setLoading] = useState(false);
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
+  const [duration, setDuration] = useState<NewWearDuration>(1);
   const { user } = useAuth();
   const { toast } = useToast();
+  const today = format(new Date(), "yyyy-MM-dd");
+  const { entries: sameDayEntries, loading: sameDayLoading } = useSameDayWearEntries(open, today, watch?.id);
+  const dayPlan = useMemo(
+    () => planWearDay(sameDayEntries, watch?.id ?? "", duration),
+    [sameDayEntries, watch?.id, duration],
+  );
+
+  useEffect(() => {
+    if (open) setDuration(1);
+  }, [open, watch?.id]);
 
   const handleLogToday = async () => {
     if (!watch || !user) return;
     setLoading(true);
 
-    const today = format(new Date(), "yyyy-MM-dd");
-
     try {
-      const { data: existing } = await supabase
-        .from("wear_entries")
-        .select("id")
-        .eq("watch_id", watch.id)
-        .eq("wear_date", today)
-        .eq("user_id", user.id)
-        .maybeSingle();
+      const freshSameDayEntries = await fetchSameDayWearEntries(user.id, today);
+      const existing = freshSameDayEntries.find((entry) => entry.watch_id === watch.id);
 
       if (existing) {
         if (selectedTagIds.length > 0) {
@@ -46,20 +54,38 @@ export function QuickLogSheet({ open, onOpenChange, watch, onSuccess }: QuickLog
         return;
       }
 
+      const freshDayPlan = planWearDay(freshSameDayEntries, watch.id, duration);
+      if (!freshDayPlan.canSave) {
+        toast({ title: "Choose a partial day", description: freshDayPlan.reason, variant: "destructive" });
+        return;
+      }
+
+      await applyWearDayAdjustments(freshDayPlan.adjustments, user.id);
+
       const { data: inserted, error } = await supabase.from("wear_entries").insert({
         watch_id: watch.id,
         wear_date: today,
-        days: 1,
+        days: duration,
         user_id: user.id,
       }).select("id").single();
 
-      if (error) throw error;
+      if (error) {
+        await rollbackWearDayAdjustments(freshDayPlan.adjustments, user.id);
+        throw error;
+      }
 
       if (inserted?.id && selectedTagIds.length > 0) {
         await syncWearEntryTags(inserted.id, selectedTagIds);
       }
 
-      toast({ title: "Wrist check logged!", description: `${watch.brand} ${watch.model} — ${format(new Date(), "EEEE, MMM d")}` });
+      const adjustmentSummary = freshDayPlan.adjustments.map((adjustment) =>
+        `${[adjustment.brand, adjustment.model].filter(Boolean).join(" ") || "Existing watch"} changed to ${formatWearDuration(adjustment.toDays)}`
+      ).join(", ");
+
+      toast({
+        title: freshDayPlan.adjustments.length > 0 ? "Same-day entries updated" : "Wrist check logged!",
+        description: `${watch.brand} ${watch.model} — ${formatWearDuration(duration)}.${adjustmentSummary ? ` ${adjustmentSummary}.` : ""}`,
+      });
       setSelectedTagIds([]);
       onSuccess();
       onOpenChange(false);
@@ -99,6 +125,26 @@ export function QuickLogSheet({ open, onOpenChange, watch, onSuccess }: QuickLog
             {format(new Date(), "EEEE, MMMM d")}
           </p>
 
+          <div className="w-full space-y-2 text-left">
+            <p className="text-sm font-medium text-textMain">Wear Duration</p>
+            <div className="flex gap-3 flex-wrap">
+              {NEW_WEAR_DURATIONS.map((option) => (
+                <label key={option} className="flex items-center gap-2 cursor-pointer min-h-[44px]">
+                  <input
+                    type="radio"
+                    name="quickLogDuration"
+                    value={option}
+                    checked={duration === option}
+                    onChange={() => setDuration(option)}
+                    className="w-4 h-4"
+                  />
+                  <span className="text-sm">{formatWearDuration(option)}</span>
+                </label>
+              ))}
+            </div>
+            <SameDayWearWarning plan={dayPlan} loading={sameDayLoading} />
+          </div>
+
           <div className="w-full">
             <WearTagSelector
               selectedTagIds={selectedTagIds}
@@ -108,7 +154,7 @@ export function QuickLogSheet({ open, onOpenChange, watch, onSuccess }: QuickLog
 
           <Button
             onClick={handleLogToday}
-            disabled={loading}
+            disabled={loading || !dayPlan.canSave}
             className="w-full h-14 rounded-2xl text-base font-semibold gap-2"
             size="lg"
           >

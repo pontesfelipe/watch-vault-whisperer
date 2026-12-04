@@ -483,6 +483,17 @@ export const EditWearEntryDialog = ({
               </button>
               <button
                 type="button"
+                onClick={() => setDays(0.75)}
+                className={`px-3 py-1 rounded-full text-sm border ${
+                  days === 0.75
+                    ? "bg-primary text-primary-foreground border-primary"
+                    : "bg-background text-foreground border-border"
+                }`}
+              >
+                Three-Quarter Day
+              </button>
+              <button
+                type="button"
                 onClick={() => setDays(0.25)}
                 className={`px-3 py-1 rounded-full text-sm border ${
                   days === 0.25

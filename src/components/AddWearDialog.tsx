@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { ResponsiveDialog } from "@/components/ResponsiveDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,6 +16,10 @@ import { toast as sonnerToast } from "sonner";
 import { WearTagSelector } from "@/components/WearTagSelector";
 import { syncWearEntryTags } from "@/utils/wearEntryTags";
 import { tripEventPrefill } from "@/lib/tripEventPrefill";
+import { formatWearDuration, NEW_WEAR_DURATIONS, planWearDay, type NewWearDuration } from "@/lib/wearDayPlanner";
+import { applyWearDayAdjustments, fetchSameDayWearEntries, rollbackWearDayAdjustments } from "@/lib/wearDayEntries";
+import { useSameDayWearEntries } from "@/hooks/useSameDayWearEntries";
+import { SameDayWearWarning } from "@/components/SameDayWearWarning";
 
 
 const wearSchema = z.object({
@@ -42,6 +46,16 @@ export const AddWearDialog = ({ watchId, onSuccess }: { watchId: string; onSucce
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const { toast } = useToast();
   const { user } = useAuth();
+  const [duration, setDuration] = useState<NewWearDuration>(1);
+  const { entries: sameDayEntries, loading: sameDayLoading } = useSameDayWearEntries(open, wearDate, watchId);
+  const dayPlan = useMemo(
+    () => planWearDay(sameDayEntries, watchId, duration),
+    [sameDayEntries, watchId, duration],
+  );
+
+  useEffect(() => {
+    if (open) setDuration(1);
+  }, [open]);
 
   // Fetch user's profile location when dialog opens
   useEffect(() => {
@@ -149,6 +163,19 @@ export const AddWearDialog = ({ watchId, onSuccess }: { watchId: string; onSucce
       const month = String(dateObj.getMonth() + 1).padStart(2, '0');
       const day = String(dateObj.getDate()).padStart(2, '0');
       const formattedDate = `${year}-${month}-${day}`;
+
+      if (!user) throw new Error("You must be signed in to log a wrist check.");
+      const freshSameDayEntries = await fetchSameDayWearEntries(user.id, formattedDate);
+      const freshDayPlan = planWearDay(freshSameDayEntries, data.watchId, days as NewWearDuration);
+
+      if (!freshDayPlan.canSave) {
+        toast({
+          title: "Choose a partial day",
+          description: freshDayPlan.reason,
+          variant: "destructive",
+        });
+        return;
+      }
       
       let tripId = null;
       let eventId = null;
@@ -245,70 +272,9 @@ export const AddWearDialog = ({ watchId, onSuccess }: { watchId: string; onSucce
         sportId = sportData.id;
       }
       
-      // Check if entry already exists for this watch
-      const { data: existing } = await supabase
-        .from("wear_entries")
-        .select("id, days")
-        .eq("watch_id", data.watchId)
-        .eq("wear_date", formattedDate)
-        .eq("user_id", user?.id)
-        .single();
+      const existing = freshSameDayEntries.find((entry) => entry.watch_id === data.watchId);
 
-      // Get all other entries for this date (excluding current watch)
-      const { data: otherEntries } = await supabase
-        .from("wear_entries")
-        .select("id, watch_id, days")
-        .eq("wear_date", formattedDate)
-        .eq("user_id", user?.id)
-        .neq("watch_id", data.watchId);
-
-      // Calculate total duration of other entries
-      const otherTotal = otherEntries?.reduce((sum, e) => sum + (e.days || 0), 0) || 0;
-      
-      // Calculate what the new total would be
-      const newTotal = otherTotal + days;
-
-      // Validate that total doesn't exceed 1 day
-      if (newTotal > 1) {
-        const remainingCapacity = Math.max(0, 1 - otherTotal);
-        toast({
-          title: "Cannot add wear entry",
-          description: `Total wear for this date would exceed 1 day. You have ${remainingCapacity === 0 ? 'no' : remainingCapacity} remaining capacity. Other watches are already logged for ${otherTotal} day(s).`,
-          variant: "destructive",
-        });
-        setLoading(false);
-        return;
-      }
-
-      // Check for other watches logged on the same day with full day
-      // If current entry is less than full day, we need to check and adjust existing full-day entries
-      if (days < 1 && otherEntries && otherEntries.length > 0) {
-        const fullDayEntries = otherEntries.filter(e => e.days === 1);
-        
-        if (fullDayEntries.length > 0) {
-          // Get watch names for the affected entries
-          const watchIds = fullDayEntries.map(e => e.watch_id);
-          const { data: watchData } = await supabase
-            .from("watches")
-            .select("id, brand, model")
-            .in("id", watchIds);
-
-          const watchNames = watchData?.map(w => `${w.brand} ${w.model}`).join(", ") || "another watch";
-
-          // Update the existing full-day entries to half-day
-          for (const entry of fullDayEntries) {
-            await supabase
-              .from("wear_entries")
-              .update({ days: 0.5 })
-              .eq("id", entry.id);
-          }
-
-          toast({
-            title: "Adjusted existing entry",
-            description: `${watchNames} was logged for a full day on this date. Changed to half day to accommodate this entry.`,
-          });
-        }
-      }
+      await applyWearDayAdjustments(freshDayPlan.adjustments, user.id);
 
       let error;
       let savedEntryId: string | null = null;
@@ -346,15 +312,22 @@ export const AddWearDialog = ({ watchId, onSuccess }: { watchId: string; onSucce
         savedEntryId = (result.data as any)?.id ?? null;
       }
 
-      if (error) throw error;
+      if (error) {
+        await rollbackWearDayAdjustments(freshDayPlan.adjustments, user.id);
+        throw error;
+      }
 
       if (savedEntryId) {
         await syncWearEntryTags(savedEntryId, selectedTagIds);
       }
 
+      const adjustmentSummary = freshDayPlan.adjustments.map((adjustment) =>
+        `${[adjustment.brand, adjustment.model].filter(Boolean).join(" ") || "Existing watch"} changed to ${formatWearDuration(adjustment.toDays)}`
+      ).join(", ");
+
       toast({
-        title: "Success",
-        description: existing ? "Wear entry updated" : "Wear entry added",
+        title: freshDayPlan.adjustments.length > 0 ? "Same-day entries updated" : "Success",
+        description: `${existing ? "Wear entry updated" : "Wear entry added"} as ${formatWearDuration(days)}.${adjustmentSummary ? ` ${adjustmentSummary}.` : ""}`,
       });
 
       setOpen(false);
@@ -415,35 +388,21 @@ export const AddWearDialog = ({ watchId, onSuccess }: { watchId: string; onSucce
           <div className="space-y-2">
             <Label>Wear Duration</Label>
             <div className="flex gap-4 flex-wrap">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="radio"
-                  name="duration"
-                  value="1"
-                  defaultChecked
-                  className="w-4 h-4"
-                />
-                <span className="text-sm">Full Day</span>
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="radio"
-                  name="duration"
-                  value="0.5"
-                  className="w-4 h-4"
-                />
-                <span className="text-sm">Half Day</span>
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="radio"
-                  name="duration"
-                  value="0.25"
-                  className="w-4 h-4"
-                />
-                <span className="text-sm">Quarter Day</span>
-              </label>
+              {NEW_WEAR_DURATIONS.map((option) => (
+                <label key={option} className="flex items-center gap-2 cursor-pointer min-h-[44px]">
+                  <input
+                    type="radio"
+                    name="duration"
+                    value={option}
+                    checked={duration === option}
+                    onChange={() => setDuration(option)}
+                    className="w-4 h-4"
+                  />
+                  <span className="text-sm">{formatWearDuration(option)}</span>
+                </label>
+              ))}
             </div>
+            <SameDayWearWarning plan={dayPlan} loading={sameDayLoading} />
           </div>
 
           <div className="space-y-2">
@@ -721,7 +680,7 @@ export const AddWearDialog = ({ watchId, onSuccess }: { watchId: string; onSucce
           </div>
 
           <div className="flex gap-2">
-            <Button type="submit" disabled={loading} className="flex-1">
+            <Button type="submit" disabled={loading || !dayPlan.canSave} className="flex-1">
               {loading ? "Adding..." : "Add Entry"}
             </Button>
             <Button
