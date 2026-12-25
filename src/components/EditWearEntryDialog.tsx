@@ -13,6 +13,7 @@ import { Trash2, MapPin, Flag, Droplets, Dumbbell } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { WearTagSelector } from "@/components/WearTagSelector";
 import { syncWearEntryTags, fetchWearEntryTagIds } from "@/utils/wearEntryTags";
+import { SpecialDateWearNotice } from "@/components/SpecialDateWearNotice";
 
 import {
   AlertDialog,
@@ -454,6 +455,7 @@ export const EditWearEntryDialog = ({
                 className="max-w-xs"
               />
             </div>
+            <SpecialDateWearNotice date={wearDate} />
           </div>
 
           <div>

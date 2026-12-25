@@ -1,10 +1,4 @@
-- [x] Confirm Collection Insights mixes detached historical items across collections.
-- [x] Preserve archive origin without inferring unknown legacy origins.
-- [x] Scope Collection Insights to selected collection and prevent stale responses.
-- [x] Verify isolation tests, archive trigger and authenticated Insights flow.
-- [x] Resolve the claimed monitoring finding after verification.
-- [x] Copy trip location and notes to event fields when adding a wrist check.
-- [x] Verify trip-to-event prefill tests and desktop/mobile logging forms.
-- [x] Warn about same-day wrist checks and offer half/quarter-day durations.
-- [x] Automatically rebalance existing entries and keep each date at one day maximum.
-- [x] Test the duration calculations and verify the logging flow on desktop and mobile.
+- [x] Automatically link wear checks to special-date events without replacing personal events.
+- [x] Use the country in Settings for holiday recognition, including the US calendar.
+- [x] Backfill Felipe's 27 matching past wear records and verify all 702 original records remain.
+- [x] Test holiday rules, duplicate prevention, personal links, date edits, deletion, and desktop/mobile Events display.

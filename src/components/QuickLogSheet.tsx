@@ -12,6 +12,7 @@ import { formatWearDuration, NEW_WEAR_DURATIONS, planWearDay, type NewWearDurati
 import { applyWearDayAdjustments, fetchSameDayWearEntries, rollbackWearDayAdjustments } from "@/lib/wearDayEntries";
 import { useSameDayWearEntries } from "@/hooks/useSameDayWearEntries";
 import { SameDayWearWarning } from "@/components/SameDayWearWarning";
+import { SpecialDateWearNotice } from "@/components/SpecialDateWearNotice";
 
 interface QuickLogSheetProps {
   open: boolean;
@@ -124,6 +125,7 @@ export function QuickLogSheet({ open, onOpenChange, watch, onSuccess }: QuickLog
           <p className="text-sm text-textMuted">
             {format(new Date(), "EEEE, MMMM d")}
           </p>
+          <SpecialDateWearNotice date={today} />
 
           <div className="w-full space-y-2 text-left">
             <p className="text-sm font-medium text-textMain">Wear Duration</p>

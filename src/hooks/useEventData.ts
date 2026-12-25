@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { eventLinks } from "@/lib/specialDateEvents";
 
 interface EventWatch {
   watchId: string;
@@ -33,43 +34,51 @@ export const useEventData = () => {
     setLoading(true);
     try {
       // Fetch events
-      let eventQuery = supabase.from('events').select('*');
-      if (!isAdmin) {
-        eventQuery = eventQuery.eq('user_id', user.id);
-      }
-      const eventResult = await eventQuery.order('start_date', { ascending: false });
-      
-      if (!eventResult.data) {
-        setEvents([]);
-        setLoading(false);
-        return;
+      const eventRows = [];
+      for (let offset = 0; ; ) {
+        let query = supabase.from('events').select('*');
+        if (!isAdmin) query = query.eq('user_id', user.id);
+        const { data, error } = await query.order('start_date', { ascending: false }).order('id').range(offset, offset + 499);
+        if (error) throw error;
+        if (!data?.length) break;
+        eventRows.push(...data);
+        offset += data.length;
       }
 
       // Fetch wear entries with watch info for all events
-      const eventIds = eventResult.data.map(e => e.id);
-      const { data: wearData } = await supabase
-        .from('wear_entries')
-        .select('event_id, watch_id, days, watches(id, brand, model)')
-        .in('event_id', eventIds);
+      const wearData = [];
+      if (eventRows.length) {
+        for (let offset = 0; ; ) {
+          let query = supabase.from('wear_entries')
+            .select('event_id, special_event_id, watch_id, days, watches(id, brand, model)')
+            .or('event_id.not.is.null,special_event_id.not.is.null');
+          if (!isAdmin) query = query.eq('user_id', user.id);
+          const { data, error } = await query.order('id').range(offset, offset + 499);
+          if (error) throw error;
+          if (!data?.length) break;
+          wearData.push(...data);
+          offset += data.length;
+        }
+      }
 
       // Group wear entries by event
       const wearByEvent: Record<string, EventWatch[]> = {};
       wearData?.forEach((entry: any) => {
-        if (entry.event_id && entry.watches) {
-          if (!wearByEvent[entry.event_id]) {
-            wearByEvent[entry.event_id] = [];
+        if (entry.watches) {
+          for (const eventId of eventLinks(entry)) {
+            if (!wearByEvent[eventId]) wearByEvent[eventId] = [];
+            wearByEvent[eventId].push({
+              watchId: entry.watches.id,
+              brand: entry.watches.brand,
+              model: entry.watches.model,
+              days: entry.days,
+            });
           }
-          wearByEvent[entry.event_id].push({
-            watchId: entry.watches.id,
-            brand: entry.watches.brand,
-            model: entry.watches.model,
-            days: entry.days,
-          });
         }
       });
 
       // Combine events with their linked watches
-      const eventsWithWatches: Event[] = eventResult.data.map(event => ({
+      const eventsWithWatches: Event[] = eventRows.map(event => ({
         id: event.id,
         start_date: event.start_date,
         location: event.location,

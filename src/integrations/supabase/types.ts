@@ -384,6 +384,7 @@ export type Database = {
           id: string
           location: string
           purpose: string
+          special_date_key: string | null
           start_date: string
           updated_at: string
           user_id: string | null
@@ -396,6 +397,7 @@ export type Database = {
           id?: string
           location: string
           purpose: string
+          special_date_key?: string | null
           start_date: string
           updated_at?: string
           user_id?: string | null
@@ -407,6 +409,7 @@ export type Database = {
           id?: string
           location?: string
           purpose?: string
+          special_date_key?: string | null
           start_date?: string
           updated_at?: string
           user_id?: string | null
@@ -1833,6 +1836,7 @@ export type Database = {
           event_id: string | null
           id: string
           notes: string | null
+          special_event_id: string | null
           sport_id: string | null
           trip_id: string | null
           updated_at: string
@@ -1848,6 +1852,7 @@ export type Database = {
           event_id?: string | null
           id?: string
           notes?: string | null
+          special_event_id?: string | null
           sport_id?: string | null
           trip_id?: string | null
           updated_at?: string
@@ -1862,6 +1867,7 @@ export type Database = {
           event_id?: string | null
           id?: string
           notes?: string | null
+          special_event_id?: string | null
           sport_id?: string | null
           trip_id?: string | null
           updated_at?: string
@@ -1874,6 +1880,13 @@ export type Database = {
           {
             foreignKeyName: "wear_entries_event_id_fkey"
             columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "events"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "wear_entries_special_event_id_fkey"
+            columns: ["special_event_id"]
             isOneToOne: false
             referencedRelation: "events"
             referencedColumns: ["id"]
@@ -2187,6 +2200,9 @@ export type Database = {
           read_ct: number
         }[]
       }
+      special_date_name:
+        | { Args: { _date: string }; Returns: string }
+        | { Args: { _country: string; _date: string }; Returns: string }
     }
     Enums: {
       app_role: "admin" | "user"

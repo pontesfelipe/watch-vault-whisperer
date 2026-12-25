@@ -20,6 +20,7 @@ import { formatWearDuration, NEW_WEAR_DURATIONS, planWearDay, type NewWearDurati
 import { applyWearDayAdjustments, fetchSameDayWearEntries, rollbackWearDayAdjustments } from "@/lib/wearDayEntries";
 import { useSameDayWearEntries } from "@/hooks/useSameDayWearEntries";
 import { SameDayWearWarning } from "@/components/SameDayWearWarning";
+import { SpecialDateWearNotice } from "@/components/SpecialDateWearNotice";
 
 
 const wearSchema = z.object({
@@ -383,6 +384,7 @@ export const AddWearDialog = ({ watchId, onSuccess }: { watchId: string; onSucce
               onChange={(e) => setWearDate(e.target.value)}
               className="bg-background border-border"
             />
+            <SpecialDateWearNotice date={wearDate} />
           </div>
 
           <div className="space-y-2">

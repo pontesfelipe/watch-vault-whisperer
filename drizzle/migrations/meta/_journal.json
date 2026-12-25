@@ -8,6 +8,27 @@
       "when": 1794235429563,
       "tag": "0000_preserve_archived_item_collection_origin",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798179951281,
+      "tag": "0001_automatic_special_date_wear_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798180013132,
+      "tag": "0002_country_aware_us_special_dates",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798180096914,
+      "tag": "0003_special_event_link_lifecycle",
+      "breakpoints": true
     }
   ]
 }
