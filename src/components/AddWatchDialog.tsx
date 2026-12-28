@@ -20,6 +20,7 @@ import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { WatchTypeMultiSelect } from "./WatchTypeMultiSelect";
 import { normalizeBrand, normalizeText } from "@/utils/normalizeBrand";
+import { feedbackRows, type RejectedIdentification, type WatchInfo } from "@/lib/watchIdentification";
 
 // Watch reference database for auto-population
 const WATCH_REFERENCES: Record<string, {
@@ -66,6 +67,9 @@ export const AddWatchDialog = ({ onSuccess }: { onSuccess: () => void }) => {
   const [purchaseDate, setPurchaseDate] = useState<Date | undefined>();
   const [uploadedPhotoBase64, setUploadedPhotoBase64] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState("manual");
+  // Photo identification: the suggestion in use and the ones the collector rejected.
+  const [identifiedWatch, setIdentifiedWatch] = useState<WatchInfo | null>(null);
+  const [rejectedIdentifications, setRejectedIdentifications] = useState<RejectedIdentification[]>([]);
   const [formValues, setFormValues] = useState({
     brand: "",
     model: "",
@@ -295,6 +299,35 @@ export const AddWatchDialog = ({ onSuccess }: { onSuccess: () => void }) => {
         if (wcErr) console.warn("Failed to save warranty card:", wcErr);
       }
 
+      // Bezel, strap and case details only apply while the saved watch is still
+      // the one the photo identification suggested.
+      const identifiedMatch =
+        identifiedWatch &&
+        identifiedWatch.brand.trim().toLowerCase() === data.brand.trim().toLowerCase() &&
+        identifiedWatch.model.trim().toLowerCase() === data.model.trim().toLowerCase()
+          ? identifiedWatch
+          : null;
+
+      // Remember what the photo identification got wrong so it does better next time.
+      if (rejectedIdentifications.length > 0) {
+        const rows = feedbackRows(rejectedIdentifications, {
+          brand: normalizedBrand,
+          model: data.model,
+          reference: modelRef,
+          dial_color: data.dialColor,
+          case_size: formValues.caseSize,
+          case_material: identifiedMatch?.case_material,
+          bezel_type: identifiedMatch?.bezel_type,
+          strap_type: identifiedMatch?.strap_type,
+        });
+        if (rows.length > 0) {
+          const { error: feedbackError } = await supabase
+            .from("watch_identification_feedback")
+            .insert(rows.map((row) => ({ ...row, user_id: user.id })));
+          if (feedbackError) console.warn("Failed to save identification feedback:", feedbackError);
+        }
+      }
+
       // Auto-analyze metadata after creating the watch
       if (insertData?.id) {
         try {
@@ -331,6 +364,8 @@ export const AddWatchDialog = ({ onSuccess }: { onSuccess: () => void }) => {
               movement: formValues.movement || undefined,
               year: purchaseDate ? format(purchaseDate, "yyyy") : undefined,
               specialEditionHint: modelRef.trim() || undefined,
+              bezelType: identifiedMatch?.bezel_type?.slice(0, 120) || undefined,
+              strapType: identifiedMatch?.strap_type?.slice(0, 120) || undefined,
               referenceImageBase64: uploadedPhotoBase64 || undefined,
             }
           }).then(({ error: imgError }) => {
@@ -384,6 +419,8 @@ export const AddWatchDialog = ({ onSuccess }: { onSuccess: () => void }) => {
       setModelRef("");
       setPurchaseDate(undefined);
       setUploadedPhotoBase64(null);
+      setIdentifiedWatch(null);
+      setRejectedIdentifications([]);
       setFormValues({
         brand: "",
         model: "",
@@ -447,6 +484,8 @@ export const AddWatchDialog = ({ onSuccess }: { onSuccess: () => void }) => {
             <WatchPhotoUpload 
               onIdentified={(info) => {
                 // Auto-fill form with identified watch information
+                setIdentifiedWatch(info);
+                setModelRef(info.reference || "");
                 setFormValues(prev => ({
                   ...prev,
                   brand: info.brand,
@@ -457,20 +496,9 @@ export const AddWatchDialog = ({ onSuccess }: { onSuccess: () => void }) => {
                   movement: info.movement || prev.movement,
                   casebackMaterial: info.case_material || prev.casebackMaterial,
                 }));
-                
-                // Show additional details in toast if available
-                const additionalInfo = [];
-                if (info.bezel_type) additionalInfo.push(`Bezel: ${info.bezel_type}`);
-                if (info.strap_type) additionalInfo.push(`Strap: ${info.strap_type}`);
-                
-                if (additionalInfo.length > 0) {
-                  toast({
-                    title: "Additional Details",
-                    description: additionalInfo.join(' • '),
-                  });
-                }
               }}
               onPhotoUploaded={(base64) => setUploadedPhotoBase64(base64)}
+              onRejectedChange={setRejectedIdentifications}
               onContinueToForm={() => setActiveTab("manual")}
             />
           </TabsContent>

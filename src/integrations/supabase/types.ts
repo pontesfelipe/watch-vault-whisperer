@@ -1443,6 +1443,37 @@ export type Database = {
           },
         ]
       }
+      watch_identification_feedback: {
+        Row: {
+          correct_aspects: string[]
+          corrected: NonNullable<Json>
+          created_at: string
+          hint: string | null
+          id: string
+          suggested: NonNullable<Json>
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          correct_aspects?: string[]
+          corrected: NonNullable<Json>
+          created_at?: string
+          hint?: string | null
+          id?: string
+          suggested: NonNullable<Json>
+          user_id?: string
+        }
+        Update: {
+          correct_aspects?: string[]
+          corrected?: NonNullable<Json>
+          created_at?: string
+          hint?: string | null
+          id?: string
+          suggested?: NonNullable<Json>
+          user_id?: string
+        }
+        Relationships: []
+      }
       watch_provenance: {
         Row: {
           additional_notes: string | null
