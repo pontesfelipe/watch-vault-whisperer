@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Edit } from "lucide-react";
+import { Edit, Loader2, Sparkles } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { z } from "zod";
@@ -51,6 +51,7 @@ interface Watch {
 export const EditWatchDialog = ({ watch, onSuccess }: { watch: Watch; onSuccess: () => void }) => {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [lookingUp, setLookingUp] = useState(false);
   const [specRowId, setSpecRowId] = useState<string | null>(null);
   const [existingWarrantyCardUrl, setExistingWarrantyCardUrl] = useState<string | null>(null);
   const [formValues, setFormValues] = useState({
@@ -163,6 +164,64 @@ export const EditWatchDialog = ({ watch, onSuccess }: { watch: Watch; onSuccess:
       cancelled = true;
     };
   }, [open, watch]);
+
+  // Looks the watch up online and fills only the fields that are still empty.
+  const handleFillDetails = async () => {
+    setLookingUp(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("lookup-watch-specs", {
+        body: { watchId: watch.id },
+      });
+      if (error || data?.error) throw new Error(data?.error || error?.message);
+      const specs = data.specs || {};
+      const updates: Partial<typeof formValues> = {};
+      const fill = (key: keyof typeof formValues, value: unknown) => {
+        if (typeof value === "string" && value.trim() && !String(formValues[key] ?? "").trim()) {
+          (updates as Record<string, unknown>)[key] = value.trim();
+        }
+      };
+      fill("caseSize", specs.case_size);
+      fill("lugToLugSize", specs.lug_to_lug);
+      fill("movement", specs.movement);
+      fill("powerReserve", specs.power_reserve);
+      fill("crystal", specs.crystal);
+      fill("caseMaterial", specs.case_material);
+      fill("waterResistance", specs.water_resistance);
+      fill("caseback", specs.caseback);
+      fill("casebackMaterial", specs.caseback_material);
+      fill("band", specs.band);
+      const count = Object.keys(updates).length;
+      if (typeof specs.has_sapphire === "boolean" && (formValues.hasSapphire === null || formValues.hasSapphire === undefined)) {
+        updates.hasSapphire = specs.has_sapphire;
+      }
+      // Keep anything typed while the lookup was running.
+      setFormValues((prev) => {
+        const next = { ...prev };
+        for (const [key, value] of Object.entries(updates)) {
+          const current = prev[key as keyof typeof prev];
+          if (current === null || current === undefined || String(current).trim() === "") {
+            (next as Record<string, unknown>)[key] = value;
+          }
+        }
+        return next;
+      });
+      toast({
+        title: count > 0 ? "Details filled in" : "Nothing new found",
+        description: count > 0
+          ? `${count} empty field${count === 1 ? "" : "s"} filled. Review them, then tap Save Changes.`
+          : "No additional details were found for this watch.",
+      });
+    } catch (err) {
+      console.error("Spec lookup failed:", err);
+      toast({
+        title: "Couldn't look up details",
+        description: "Please try again in a moment or enter them manually.",
+        variant: "destructive",
+      });
+    } finally {
+      setLookingUp(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -311,9 +370,10 @@ export const EditWatchDialog = ({ watch, onSuccess }: { watch: Watch; onSuccess:
           variant: "destructive",
         });
       } else {
+        console.error("Failed to update watch:", error);
         toast({
           title: "Error",
-          description: "Failed to update watch",
+          description: (error as { message?: string })?.message || "Failed to update watch",
           variant: "destructive",
         });
       }
@@ -547,6 +607,24 @@ export const EditWatchDialog = ({ watch, onSuccess }: { watch: Watch; onSuccess:
             )}
           </div>
 
+          <Separator className="my-6" />
+
+          <div className="space-y-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleFillDetails}
+              disabled={lookingUp}
+              className="w-full min-h-[44px] gap-2"
+            >
+              {lookingUp ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+              {lookingUp ? "Looking up details…" : "Fill in missing details"}
+            </Button>
+            <p className="text-xs text-muted-foreground">
+              Searches the brand's website for the specifications below. Fields you already filled are kept.
+            </p>
+          </div>
+
           <div className="space-y-2">
             <Label htmlFor="caseSize">Case Size - Optional</Label>
             <Input
@@ -686,11 +764,11 @@ export const EditWatchDialog = ({ watch, onSuccess }: { watch: Watch; onSuccess:
             </Label>
           </div>
 
-          <div className="flex gap-2 pt-4">
-            <Button type="button" variant="outline" onClick={() => setOpen(false)} className="flex-1">
+          <div className="sticky bottom-0 z-10 -mx-1 flex gap-2 border-t border-border bg-card px-1 pb-1 pt-3">
+            <Button type="button" variant="outline" onClick={() => setOpen(false)} className="flex-1 min-h-[44px]">
               Cancel
             </Button>
-            <Button type="submit" disabled={loading} className="flex-1">
+            <Button type="submit" disabled={loading} className="flex-1 min-h-[44px]">
               {loading ? "Saving..." : "Save Changes"}
             </Button>
           </div>

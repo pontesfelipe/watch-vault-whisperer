@@ -190,19 +190,19 @@ const WatchDetail = () => {
   });
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background overflow-x-clip">
       <header className="border-b border-border bg-card/50 backdrop-blur-sm sticky top-0 z-50">
         <div className="container mx-auto px-4 py-6">
           <Button variant="ghost" onClick={() => navigate("/")} className="mb-4 gap-2">
             <ArrowLeft className="w-4 h-4" />
             Back to Collection
           </Button>
-          <div className="flex items-start justify-between">
-            <div className="flex-1">
-              <h1 className="text-3xl font-bold text-foreground">{watch.brand}</h1>
-              <p className="text-xl text-muted-foreground">{watch.model}</p>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0 flex-1">
+              <h1 className="text-3xl font-bold text-foreground break-words">{watch.brand}</h1>
+              <p className="text-xl text-muted-foreground break-words">{watch.model}</p>
             </div>
-            <div className="flex gap-2 items-start">
+            <div className="flex flex-wrap gap-2 items-center">
               <RegenerateImageDialog watch={watch} onSuccess={fetchData} />
               <EditWatchDialog watch={watch} onSuccess={fetchData} />
               <Badge variant="secondary" className="text-sm">

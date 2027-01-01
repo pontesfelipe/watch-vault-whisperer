@@ -386,6 +386,18 @@ export const AddWatchDialog = ({ onSuccess }: { onSuccess: () => void }) => {
           console.error('AI image generation trigger failed:', imgError);
         }
 
+        // Fill in the factory specifications (power reserve, crystal, case, bracelet…)
+        // in the background; only fields the collector left empty are written.
+        supabase.functions.invoke('lookup-watch-specs', {
+          body: { watchId: insertData.id, save: true }
+        }).then(({ data: specData, error: specError }) => {
+          if (specError || specData?.error) {
+            console.error('Specification lookup failed:', specError || specData?.error);
+          } else {
+            onSuccess();
+          }
+        });
+
         // Auto-fetch market resale price so the Canvas reflects it immediately.
         if (!data.averageResalePrice) {
           supabase.functions.invoke('fetch-watch-price', {

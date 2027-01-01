@@ -67,7 +67,7 @@ export function ResponsiveDialog({
           </DrawerHeader>
           <div
             data-vaul-no-drag
-            className="px-4 pb-6 max-h-[80vh] overflow-y-auto overscroll-contain touch-pan-y"
+            className="px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] max-h-[80vh] max-h-[80dvh] overflow-y-auto overscroll-contain touch-pan-y"
             style={{ WebkitOverflowScrolling: "touch" }}
             onTouchStart={(e) => {
               // Prevent vaul drawer from hijacking vertical scroll on iOS Safari
