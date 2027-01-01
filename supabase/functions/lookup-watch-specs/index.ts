@@ -146,6 +146,17 @@ Deno.serve(async (req) => {
 
     const filled: string[] = [];
     if (save) {
+      // The lookup takes a while: read the watch again so anything the collector
+      // saved meanwhile counts as filled.
+      const { data: fresh, error: freshError } = await supabase
+        .from("watches")
+        .select("case_size, lug_to_lug_size, caseback_material, movement, has_sapphire")
+        .eq("id", watch.id)
+        .maybeSingle();
+      if (freshError) throw freshError;
+      if (!fresh) return json({ error: "Watch not found" }, 404);
+      Object.assign(watch, fresh);
+
       // Only fill what is still empty; never overwrite what the collector entered.
       const watchUpdate: Record<string, unknown> = {};
       if (specs.case_size && isEmpty(watch.case_size)) watchUpdate.case_size = specs.case_size;
@@ -153,10 +164,23 @@ Deno.serve(async (req) => {
       if (specs.caseback_material && isEmpty(watch.caseback_material)) watchUpdate.caseback_material = specs.caseback_material;
       if (specs.movement && isEmpty(watch.movement)) watchUpdate.movement = specs.movement;
       if (specs.has_sapphire !== null && watch.has_sapphire === null) watchUpdate.has_sapphire = specs.has_sapphire;
-      if (Object.keys(watchUpdate).length > 0) {
-        const { error } = await supabase.from("watches").update(watchUpdate).eq("id", watch.id);
+      // One guarded write per column: it only lands while that column is still empty.
+      for (const [column, value] of Object.entries(watchUpdate)) {
+        const base = supabase.from("watches").update({ [column]: value }).eq("id", watch.id);
+        const guarded = column === "has_sapphire"
+          ? base.is(column, null)
+          : base.or(`${column}.is.null,${column}.eq.`);
+        const { data: written, error } = await guarded.select("id");
         if (error) throw error;
-        filled.push(...Object.keys(watchUpdate));
+        if (written && written.length > 0) {
+          filled.push(column);
+        } else {
+          // The collector filled it meanwhile; mirror their value instead.
+          const { data: current } = await supabase.from("watches").select(column).eq("id", watch.id).maybeSingle();
+          if (current) Object.assign(watch, current);
+          continue;
+        }
+        (watch as Record<string, unknown>)[column] = value;
       }
 
       const { data: existing, error: specReadError } = await supabase
