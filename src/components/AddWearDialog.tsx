@@ -91,7 +91,8 @@ export const AddWearDialog = ({ watchId, onSuccess }: { watchId: string; onSucce
   // Check for previous day's entries when date changes
   useEffect(() => {
     const checkPreviousDayEntries = async () => {
-      if (!wearDate || !user) return;
+      // Only while the form is open: the page mounts this dialog closed.
+      if (!open || !wearDate || !user) return;
       
       try {
         const previousDate = format(subDays(parseISO(wearDate), 1), 'yyyy-MM-dd');
@@ -116,6 +117,8 @@ export const AddWearDialog = ({ watchId, onSuccess }: { watchId: string; onSucce
           .select('*')
           .eq('user_id', user.id)
           .eq('start_date', previousDate)
+          .is('special_date_key', null) // automatic holiday events are not the user's own
+          .limit(1)
           .maybeSingle();
         
         if (previousEvent) {
@@ -140,7 +143,7 @@ export const AddWearDialog = ({ watchId, onSuccess }: { watchId: string; onSucce
     };
     
     checkPreviousDayEntries();
-  }, [wearDate, user]);
+  }, [open, wearDate, user]);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
